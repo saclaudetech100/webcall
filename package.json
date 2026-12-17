@@ -1,0 +1,26 @@
+{
+  "name": "webcall",
+  "version": "1.0.0",
+  "description": "Self-hosted browser-to-browser voice calls with screen sharing (WebRTC + WebSocket signaling)",
+  "private": true,
+  "main": "server/index.js",
+  "license": "MIT",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node server/index.js",
+    "dev": "NODE_ENV=development node --watch server/index.js",
+    "check": "node --check server/index.js && node --check server/signaling.js && node --check server/api.js"
+  },
+  "dependencies": {
+    "bcrypt": "^6.0.0",
+    "better-sqlite3": "^12.11.1",
+    "cookie": "^1.1.1",
+    "dotenv": "^16.6.1",
+    "express": "^4.22.3",
+    "jsonwebtoken": "^9.0.3",
+    "proxy-addr": "^2.0.8",
+    "ws": "^8.23.3"
+  }
+}

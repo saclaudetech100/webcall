@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="dark">
+  <title>WebCall</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/css/style.css">
+  <script type="module" src="/js/app.js"></script>
+</head>
+<body>
+  <div id="insecure-banner" class="banner banner-error" hidden>
+    This page is not served over HTTPS. Browsers only allow microphone and screen access on
+    HTTPS or on localhost. Open the site with https://.
+  </div>
+
+  <!-- ============================== Login / Register ============================== -->
+  <main id="auth-view" class="auth-view" hidden>
+    <div class="auth-card">
+      <div class="brand brand-large">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <span>WebCall</span>
+      </div>
+      <p class="muted">Voice calls and screen sharing, straight from the browser.</p>
+
+      <div class="tabs" role="tablist">
+        <button type="button" class="tab active" role="tab" aria-selected="true" data-mode="login">Log in</button>
+        <button type="button" class="tab" role="tab" aria-selected="false" data-mode="register">Create account</button>
+      </div>
+
+      <form id="auth-form" novalidate>
+        <label for="auth-username">Username</label>
+        <input id="auth-username" name="username" autocomplete="username" required
+               minlength="3" maxlength="24" pattern="[A-Za-z0-9_.\-]{3,24}" autocapitalize="off" spellcheck="false">
+        <label for="auth-password">Password</label>
+        <input id="auth-password" name="password" type="password" autocomplete="current-password"
+               required minlength="8" maxlength="72">
+        <p id="auth-hint" class="hint" hidden>3-24 characters (letters, digits, . _ -). Password: at least 8 characters.</p>
+        <p id="auth-error" class="form-error" role="alert" hidden></p>
+        <button id="auth-submit" type="submit" class="btn btn-primary btn-block">Log in</button>
+      </form>
+    </div>
+  </main>
+
+  <!-- ============================== Main app ============================== -->
+  <div id="app-view" class="app-view" hidden>
+    <header class="topbar">
+      <div class="brand"><span class="brand-mark" aria-hidden="true"></span><span>WebCall</span></div>
+      <div class="topbar-right">
+        <span id="ws-status" class="pill pill-warn" title="Connection to the signaling server">Connecting…</span>
+        <span class="me"><span id="me-avatar" class="avatar avatar-sm"></span><span id="me-name"></span></span>
+        <button id="notify-btn" type="button" class="btn btn-ghost btn-sm" hidden>Enable notifications</button>
+        <button id="logout-btn" type="button" class="btn btn-ghost btn-sm">Log out</button>
+      </div>
+    </header>
+
+    <div id="replaced-banner" class="banner banner-warn" hidden>
+      You opened WebCall in another tab or window, so this one was disconnected.
+      <button id="reclaim-btn" type="button" class="btn btn-sm">Use WebCall here</button>
+    </div>
+
+    <div class="layout">
+      <aside class="sidebar">
+        <nav class="side-tabs" role="tablist">
+          <button type="button" class="side-tab active" data-panel="users-panel" role="tab">Online <span id="online-count" class="count">0</span></button>
+          <button type="button" class="side-tab" data-panel="history-panel" role="tab">History</button>
+        </nav>
+
+        <section id="users-panel" class="side-panel">
+          <input id="user-search" type="search" placeholder="Search users" aria-label="Search online users" autocomplete="off">
+          <ul id="user-list" class="list"></ul>
+          <p id="user-empty" class="empty">No one else is online right now.<br>Open this site in another browser or device and log in as a second user to test.</p>
+        </section>
+
+        <section id="history-panel" class="side-panel" hidden>
+          <ul id="history-list" class="list"></ul>
+          <p id="history-empty" class="empty">No calls yet.</p>
+        </section>
+      </aside>
+
+      <main class="stage">
+        <!-- Idle -->
+        <section id="idle-panel" class="idle-panel">
+          <div class="idle-illustration" aria-hidden="true"></div>
+          <h1>Ready to call</h1>
+          <p class="muted">Pick someone from the online list. Once the call is up you can share your screen.</p>
+          <p id="mic-support-warning" class="form-error" hidden></p>
+        </section>
+
+        <!-- Active / outgoing call -->
+        <section id="call-panel" class="call-panel" hidden>
+          <div class="call-header">
+            <div class="call-peer">
+              <span id="call-avatar" class="avatar"></span>
+              <div>
+                <div id="call-peer-name" class="call-peer-name"></div>
+                <div class="call-meta">
+                  <span id="call-status" class="pill pill-warn">Calling…</span>
+                  <span id="call-timer" class="timer" hidden>00:00</span>
+                  <span id="call-quality" class="muted small"></span>
+                </div>
+              </div>
+            </div>
+            <span id="peer-muted" class="pill pill-muted" hidden>Peer muted</span>
+          </div>
+
+          <div id="share-banner" class="share-banner" hidden>
+            <span class="rec-dot" aria-hidden="true"></span>
+            <span id="share-banner-text">You are sharing your screen</span>
+            <span id="share-stats" class="muted small"></span>
+            <button id="share-stop-btn" type="button" class="btn btn-danger btn-sm">Stop sharing</button>
+          </div>
+
+          <div id="screen-container" class="screen-container" hidden>
+            <video id="remote-screen" autoplay playsinline muted></video>
+            <div id="screen-waiting" class="screen-waiting">Waiting for the shared screen…</div>
+            <div class="screen-label"><span id="screen-label-text"></span></div>
+            <button id="fullscreen-btn" type="button" class="btn btn-sm screen-fs" title="Fullscreen (double-click the video)">Fullscreen</button>
+          </div>
+
+          <div id="call-visual" class="call-visual">
+            <div id="call-big-avatar" class="avatar avatar-xl pulse"></div>
+            <p id="call-visual-text" class="muted"></p>
+          </div>
+
+          <div class="controls">
+            <button id="mute-btn" type="button" class="ctrl" disabled aria-pressed="false">
+              <span class="ctrl-icon icon-mic" aria-hidden="true"></span><span class="ctrl-label">Mute</span>
+            </button>
+            <button id="share-btn" type="button" class="ctrl" disabled>
+              <span class="ctrl-icon icon-screen" aria-hidden="true"></span><span class="ctrl-label">Share screen</span>
+            </button>
+            <button id="hangup-btn" type="button" class="ctrl ctrl-danger">
+              <span class="ctrl-icon icon-hangup" aria-hidden="true"></span><span class="ctrl-label">Hang up</span>
+            </button>
+          </div>
+          <p id="share-unsupported" class="hint center" hidden></p>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- ============================== Incoming call ============================== -->
+  <div id="incoming-modal" class="modal-backdrop" hidden>
+    <div class="modal incoming" role="alertdialog" aria-labelledby="incoming-title" aria-describedby="incoming-sub">
+      <div id="incoming-avatar" class="avatar avatar-xl pulse"></div>
+      <h2 id="incoming-title"></h2>
+      <p id="incoming-sub" class="muted">Incoming voice call</p>
+      <div class="incoming-actions">
+        <button id="reject-btn" type="button" class="ctrl ctrl-danger">
+          <span class="ctrl-icon icon-hangup" aria-hidden="true"></span><span class="ctrl-label">Decline</span>
+        </button>
+        <button id="accept-btn" type="button" class="ctrl ctrl-success">
+          <span class="ctrl-icon icon-phone" aria-hidden="true"></span><span class="ctrl-label">Accept</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============================== Share options ============================== -->
+  <dialog id="share-dialog" class="dialog">
+    <form id="share-form" method="dialog">
+      <h2>Share your screen</h2>
+      <p class="muted small">Next, your browser asks you to pick a tab, a window or the entire screen.</p>
+      <fieldset>
+        <legend>Optimize for</legend>
+        <label class="radio"><input type="radio" name="profile" value="detail" checked>
+          <span><strong>Text and slides</strong><br><span class="muted small">Sharp text, up to 15 fps, about 1.5 Mbps</span></span></label>
+        <label class="radio"><input type="radio" name="profile" value="motion">
+          <span><strong>Video and motion</strong><br><span class="muted small">Smooth, up to 30 fps, about 2.5 Mbps</span></span></label>
+      </fieldset>
+      <label id="share-audio-row" class="checkbox"><input id="share-audio" type="checkbox" name="audio">
+        <span>Also share audio from the tab or screen <span class="muted small">(Chrome/Edge; your microphone keeps working)</span></span></label>
+      <p id="share-audio-unsupported" class="muted small" hidden>This browser cannot share tab or system audio. Use Chrome or Edge for that.</p>
+      <div class="dialog-actions">
+        <button type="button" id="share-cancel" class="btn btn-ghost">Cancel</button>
+        <button type="submit" id="share-confirm" class="btn btn-primary" value="start">Choose what to share</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="toasts" class="toasts" aria-live="polite"></div>
+  <div id="remote-audio" hidden></div>
+</body>
+</html>
